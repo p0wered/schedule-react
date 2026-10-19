@@ -55,7 +55,9 @@ function rsreu_parse_week(string $html): array
         $label = $option->textContent;
         $parity = strpos($label, 'числ.') !== false ? 'numerator'
             : (strpos($label, 'знам.') !== false ? 'denominator' : null);
-        if (!rsreu_valid_week($date) || $parity === null) throw new RuntimeException('Invalid schedule week');
+        if (!rsreu_valid_week($date)) throw new RuntimeException('Invalid schedule week');
+        // The source appends weeks after the semester without a parity label; they are not schedule weeks.
+        if ($parity === null) continue;
         $value = ['date' => $date, 'parity' => $parity, 'current' => strpos($label, '(текущая)') !== false];
         $options[] = $value;
         if ($option->hasAttribute('selected')) {
@@ -156,15 +158,23 @@ function rsreu_fetch_schedule(?callable $download = null): array
         return $option['parity'] !== $current['parity'];
     }));
     usort($opposite, function ($a, $b) { return strcmp($a['date'], $b['date']); });
-    $neighbor = null;
+    $next = null;
+    $previous = null;
     foreach ($opposite as $option) {
-        $neighbor = $option;
-        if ($option['date'] > $current['date']) break;
+        if ($option['date'] > $current['date']) { $next = $option; break; }
+        $previous = $option;
     }
-    if ($neighbor === null) throw new RuntimeException('No opposite week published');
-    $other = rsreu_parse_week($download(RSREU_SOURCE . '&date=' . rawurlencode($neighbor['date'])));
-    if ($other['date'] !== $neighbor['date'] || $other['parity'] !== $neighbor['parity']) {
-        throw new RuntimeException('Wrong week returned');
+    $candidates = array_values(array_filter([$next, $previous]));
+    if (!$candidates) throw new RuntimeException('No opposite week published');
+    $other = null;
+    // The next week may be listed before its lessons are filled in; fall back to the preceding one then.
+    foreach ($candidates as $neighbor) {
+        $week = rsreu_parse_week($download(RSREU_SOURCE . '&date=' . rawurlencode($neighbor['date'])));
+        if ($week['date'] !== $neighbor['date'] || $week['parity'] !== $neighbor['parity']) {
+            throw new RuntimeException('Wrong week returned');
+        }
+        if ($other === null) $other = $week;
+        if (array_filter($week['days'], function ($day) { return $day['pairs']; })) { $other = $week; break; }
     }
     $days = $current['days'];
     foreach ($days as $index => &$day) {

@@ -64,6 +64,20 @@ $tests['preceding opposite week is used when next is unavailable'] = function ()
     });
     check($snapshot['weeks']['denominator'] === '2026-09-07', 'Wrong preceding week');
 };
+$tests['weeks without parity are ignored'] = function () use ($numerator) {
+    $week = rsreu_parse_week(str_replace('</select>', '<option value="2026-12-21" >21.12.2026</option></select>', $numerator));
+    check(!in_array('2026-12-21', array_column($week['options'], 'date'), true), 'Kept unlabeled week');
+};
+$tests['preceding opposite week is used when next has no lessons'] = function () use ($numerator, $denominator) {
+    $empty = preg_replace('/<td class="schedule-cell[^>]*>.*?<\/td>/s', '<td></td>', $denominator);
+    $previous = str_replace('2026-09-21', '2026-09-07', $denominator);
+    $snapshot = rsreu_fetch_schedule(function ($url) use ($numerator, $empty, $previous) {
+        if (strpos($url, '&date=') === false) return $numerator;
+        return strpos($url, '&date=2026-09-21') !== false ? $empty : $previous;
+    });
+    check($snapshot['weeks']['denominator'] === '2026-09-07', 'Used empty next week');
+    check(count($snapshot['schedule']['days'][0]['pairs']) === 2, 'Lost preceding week lessons');
+};
 $tests['unsupported source data is rejected'] = function () use ($numerator) {
     foreach (['<html>Maintenance</html>',
         str_replace('648М', '999М', $numerator),

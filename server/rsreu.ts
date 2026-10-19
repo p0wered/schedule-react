@@ -24,8 +24,10 @@ export function parseWeek(html: string): ParsedWeek {
     if (!date) return;
     const label = $(option).text();
     const parity = label.includes('числ.') ? 'numerator' : label.includes('знам.') ? 'denominator' : null;
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !parity
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)
       || new Date(`${date}T00:00:00Z`).getUTCDay() !== 1) throw new Error('Invalid schedule week');
+    // The source appends weeks after the semester without a parity label; they are not schedule weeks.
+    if (!parity) return;
     options.push({ date, parity, current: label.includes('(текущая)') });
   });
   const date = $('select[name="date"] option[selected]').attr('value');
@@ -94,13 +96,22 @@ export async function fetchSchedule(fetcher: typeof fetch = fetch): Promise<Sche
     throw new Error('Source did not return the current week');
   }
   const opposite = current.options.filter((option) => option.parity !== current.parity);
-  const neighbor = opposite.filter((option) => option.date > current.date).sort((a, b) => a.date.localeCompare(b.date))[0]
-    ?? opposite.filter((option) => option.date < current.date).sort((a, b) => b.date.localeCompare(a.date))[0];
-  if (!neighbor) throw new Error('No opposite week published');
-  const url = new URL(SOURCE_URL);
-  url.searchParams.set('date', neighbor.date);
-  const other = parseWeek(await fetchHtml(url.href, fetcher));
-  if (other.date !== neighbor.date || other.parity !== neighbor.parity) throw new Error('Wrong week returned');
+  const candidates = [
+    opposite.filter((option) => option.date > current.date).sort((a, b) => a.date.localeCompare(b.date))[0],
+    opposite.filter((option) => option.date < current.date).sort((a, b) => b.date.localeCompare(a.date))[0],
+  ].filter((option): option is WeekOption => option !== undefined);
+  if (!candidates.length) throw new Error('No opposite week published');
+  let other: ParsedWeek | undefined;
+  // The next week may be listed before its lessons are filled in; fall back to the preceding one then.
+  for (const neighbor of candidates) {
+    const url = new URL(SOURCE_URL);
+    url.searchParams.set('date', neighbor.date);
+    const week = parseWeek(await fetchHtml(url.href, fetcher));
+    if (week.date !== neighbor.date || week.parity !== neighbor.parity) throw new Error('Wrong week returned');
+    other ??= week;
+    if (week.days.some((day) => day.pairs.length)) { other = week; break; }
+  }
+  if (!other) throw new Error('No opposite week published');
   const days: Day[] = current.days.map((day, index) => {
     const pairs = new Map(day.pairs.map((pair) => [pair.id, structuredClone(pair)]));
     for (const pair of other.days[index].pairs) {

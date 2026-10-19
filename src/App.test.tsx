@@ -20,10 +20,10 @@ describe('schedule loading and footer', () => {
     const content = container.querySelector('.schedule-content');
     expect(content).toHaveAttribute('aria-busy', 'true');
     expect(content?.querySelector('.skeleton-card')).not.toBeNull();
-    expect(screen.queryByText(/НИР практика/)).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Суббота' })).toBeNull();
     await act(async () => finish(new Response(JSON.stringify(response))));
     await waitFor(() => expect(content).toHaveAttribute('aria-busy', 'false'));
-    expect(content?.querySelector('.skeleton-card')).toBeNull();
+    expect(screen.getByRole('region', { name: 'Суббота' })).toBeInTheDocument();
     expect(screen.getAllByText(/НИР практика/)).toHaveLength(2);
     const footer = container.querySelector('footer');
     expect(content?.nextElementSibling).toBe(footer);
@@ -35,7 +35,7 @@ describe('schedule loading and footer', () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('Offline')));
     const { container } = render(<App />);
     await screen.findByText(/Не удалось обновить расписание/);
-    expect(container.querySelector('.skeleton-card')).toBeNull();
+    expect(container.querySelector('.schedule-content')).toHaveAttribute('aria-busy', 'false');
     expect(screen.getAllByText(/НИР практика/)).toHaveLength(2);
     expect(container.querySelector('footer time')).toHaveAttribute('datetime', response.updatedAt);
   });

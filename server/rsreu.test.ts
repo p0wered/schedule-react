@@ -64,4 +64,20 @@ describe('RSREU parser', () => {
     expect(fetcher.mock.calls[1][0]).toContain('date=2026-09-07');
     expect(result.weeks.denominator).toBe('2026-09-07');
   });
+
+  it('ignores weeks the source lists without parity', () => {
+    const week = parseWeek(numerator.replace('</select>', '<option value="2026-12-21" >21.12.2026</option></select>'));
+    expect(week.options.map((option) => option.date)).not.toContain('2026-12-21');
+  });
+
+  it('uses the preceding opposite week if the next one has no lessons yet', async () => {
+    const empty = denominator.replace(/<td class="schedule-cell[^>]*>[\s\S]*?<\/td>/g, '<td></td>');
+    const preceding = denominator.replaceAll('2026-09-21', '2026-09-07');
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValueOnce(htmlResponse(numerator))
+      .mockResolvedValueOnce(htmlResponse(empty)).mockResolvedValueOnce(htmlResponse(preceding));
+    const result = await fetchSchedule(fetcher);
+    expect(fetcher.mock.calls[2][0]).toContain('date=2026-09-07');
+    expect(result.weeks.denominator).toBe('2026-09-07');
+    expect(result.schedule.days[0].pairs).toHaveLength(2);
+  });
 });

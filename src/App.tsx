@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import DayBlock from './components/DayBlock';
 import ThemeSwitcher from './components/ThemeSwitcher';
 import ScheduleSkeleton from './components/ScheduleSkeleton';
@@ -12,6 +13,7 @@ export default function App() {
   const { theme, toggleTheme } = useTheme();
   const { snapshot, status } = useSchedule();
   const scheduleData = snapshot?.schedule;
+  const [skeletonDays] = useState(scheduleData?.days);
   const currentParity = snapshot ? getSnapshotParity(snapshot, now) : null;
   const activeLesson = scheduleData ? getActiveLesson(scheduleData, now, currentParity) : null;
   const weekLabel = currentParity
@@ -32,14 +34,23 @@ export default function App() {
         </div>
       </header>
 
-      <div className="schedule-content" aria-label="Расписание занятий" aria-busy={status === 'loading'}>
-        {status === 'loading' ? <ScheduleSkeleton days={scheduleData?.days} /> : scheduleData?.days.map((day) => (
-          <DayBlock
-            key={day.weekday}
-            day={day}
-            activeLesson={activeLesson}
-          />
-        ))}
+      <div
+        className={`schedule-content ${status === 'loading' ? 'schedule-content-loading' : 'schedule-content-ready'}`}
+        aria-label="Расписание занятий"
+        aria-busy={status === 'loading'}
+      >
+        <div className="schedule-layer schedule-skeleton-layer" aria-hidden="true">
+          <ScheduleSkeleton days={skeletonDays} />
+        </div>
+        <div className="schedule-layer schedule-data-layer" aria-hidden={status === 'loading'}>
+          {scheduleData?.days.map((day) => (
+            <DayBlock
+              key={day.weekday}
+              day={day}
+              activeLesson={activeLesson}
+            />
+          ))}
+        </div>
       </div>
 
       <footer className="schedule-status" role="status" aria-live="polite">
