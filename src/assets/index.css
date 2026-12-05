@@ -246,7 +246,7 @@ html.light .lucide-sun-medium-icon { display: none; }
   width: 100%;
   background-color: var(--bg-block);
   padding: 0.625rem;
-  border-radius: 8px;
+  border-radius: 12px;
 }
 
 .block-unused {
